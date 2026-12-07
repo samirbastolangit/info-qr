@@ -107,3 +107,83 @@ urlInput.addEventListener("keydown", (e) => {
         generateQr.click();
     }
 });
+//for decoding
+const uploadButton = document.querySelector(".scanqr-btn");
+const qrImageInput = document.getElementById("qrImageInput");
+const decodeResult = document.getElementById("decodeResult");
+const decodedText = document.getElementById("decodedText");
+const decodeStatus = document.getElementById("decodeStatus");
+const copyDecodedBtn = document.getElementById("copyDecodedBtn");
+const searchGoogleBtn = document.getElementById("searchGoogleBtn");
+let decodedQrContent = null;
+
+uploadButton.addEventListener("click", () => qrImageInput.click());
+
+copyDecodedBtn.addEventListener("click", async () => {
+    if (decodedQrContent === null) return;
+
+    try {
+        await navigator.clipboard.writeText(decodedQrContent);
+        decodeStatus.textContent = "Copied to clipboard.";
+    } catch (error) {
+        console.error("Could not copy the decoded QR content:", error);
+        decodeStatus.textContent = "Copy failed. Select the text above and copy it manually.";
+    }
+});
+
+qrImageInput.addEventListener("change", async () => {
+    const file = qrImageInput.files[0];
+    if (!file) return;
+
+    decodeResult.hidden = false;
+    decodedText.hidden = true;
+    decodedText.textContent = "";
+    decodeStatus.textContent = "Scanning image...";
+    decodedQrContent = null;
+    copyDecodedBtn.disabled = true;
+    searchGoogleBtn.disabled = true;
+
+    try {
+        const bitmap = await createImageBitmap(file);
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) {
+            bitmap.close();
+            throw new Error("Could not read the image.");
+        }
+
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const qr = jsQR(imageData.data, imageData.width, imageData.height);
+
+        if (qr) {
+            decodedQrContent = qr.data;
+            decodedText.textContent = qr.data;
+            decodedText.hidden = false;
+            copyDecodedBtn.disabled = false;
+            searchGoogleBtn.disabled = false;
+            decodeStatus.textContent = "QR code decoded successfully.";
+        } else {
+            decodeStatus.textContent = "No QR code was found in that image.";
+        }
+    } catch (error) {
+        console.error("Could not decode the selected image:", error);
+        decodeStatus.textContent = "Could not read that image. Please try another.";
+    } finally {
+        qrImageInput.value = "";
+    }
+});
+//for passing the text to search engine
+searchGoogleBtn.addEventListener("click", () => {
+    if (decodedQrContent === null) return;
+
+    const searchUrl =
+        `https://www.google.com/search?q=${encodeURIComponent(decodedQrContent)}`;
+
+    window.open(searchUrl, "_blank", "noopener,noreferrer");
+});
